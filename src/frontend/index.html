@@ -186,6 +186,7 @@
         </button>
 
         <div class="vehicle-actions">
+            <button class="btn btn-action btn-green" type="button" aria-haspopup="dialog" onclick="openMaintenanceManagement()">GESTISCI MANUTENZIONI</button>
             <button class="btn btn-action" onclick="openModal()">+ REGISTRA INTERVENTO</button>
             <button class="btn btn-action btn-danger" onclick="deleteActiveCar()">ELIMINA VEICOLO</button>
         </div>
@@ -296,6 +297,77 @@
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeMileageModal()">ANNULLA</button>
                 <button type="submit" class="btn btn-green" id="save-mileage-button">SALVA</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Riepilogo manutenzioni precedenti -->
+<div class="modal" id="maintenance-history-modal">
+    <div class="modal-content maintenance-history-modal-content" role="dialog" aria-modal="true" aria-labelledby="maintenance-history-title">
+        <h2 id="maintenance-history-title" class="modal-title">Interventi precedenti</h2>
+        <div class="table-container">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Data manutenzione</th>
+                        <th scope="col">Chilometraggio</th>
+                    </tr>
+                </thead>
+                <tbody id="maintenance-history-table-body"></tbody>
+            </table>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeScheduledMaintenanceHistory()">CHIUDI</button>
+        </div>
+    </div>
+</div>
+
+<!-- Gestione manutenzioni programmate -->
+<div class="modal" id="maintenance-management-modal">
+    <div class="modal-content maintenance-management-content" role="dialog" aria-modal="true" aria-labelledby="maintenance-management-title">
+        <h2 id="maintenance-management-title" class="modal-title">Gestisci manutenzioni programmate</h2>
+        <div class="maintenance-management-heading">
+            <h3>Scadenze del veicolo</h3>
+            <button type="button" class="btn btn-secondary btn-small" onclick="resetRecommendationForm()">+ NUOVA</button>
+        </div>
+        <div class="table-container">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Manutenzione</th>
+                        <th scope="col">Intervallo</th>
+                        <th scope="col">Note</th>
+                        <th scope="col">Azione</th>
+                    </tr>
+                </thead>
+                <tbody id="recommendation-management-table-body"></tbody>
+            </table>
+        </div>
+        <h3 id="recommendation-form-title" class="recommendation-form-title">Nuova manutenzione programmata</h3>
+        <form id="recommendation-form">
+            <div class="form-group">
+                <label for="recommendation-category">Nome manutenzione</label>
+                <input type="text" id="recommendation-category" required maxlength="100" placeholder="es. controllo freni">
+            </div>
+            <div class="form-group">
+                <label for="recommendation-description">Note</label>
+                <input type="text" id="recommendation-description" placeholder="Dettagli facoltativi">
+            </div>
+            <div class="recommendation-interval-fields">
+                <div class="form-group">
+                    <label for="recommendation-target-mileage">Intervallo km</label>
+                    <input type="number" id="recommendation-target-mileage" min="0" step="1" placeholder="es. 15000">
+                </div>
+                <div class="form-group">
+                    <label for="recommendation-target-months">Intervallo mesi</label>
+                    <input type="number" id="recommendation-target-months" min="0" step="1" placeholder="es. 12">
+                </div>
+            </div>
+            <p id="recommendation-form-error" class="app-error" role="alert" hidden></p>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeMaintenanceManagement()">CHIUDI</button>
+                <button type="submit" class="btn btn-green" id="recommendation-save-button">SALVA</button>
             </div>
         </form>
     </div>

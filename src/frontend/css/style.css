@@ -427,6 +427,10 @@ body {
     display: flex;
 }
 
+.scrollable-list.at-scroll-end .scroll-hint {
+    display: none;
+}
+
 .scrollable-list::-webkit-scrollbar {
     width: 8px;
 }
@@ -509,6 +513,22 @@ td[data-label] {
     white-space: nowrap;
 }
 
+.maintenance-history-trigger {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-orange);
+    cursor: pointer;
+}
+
+.maintenance-history-trigger:focus-visible {
+    outline: 2px solid var(--accent-orange);
+    outline-offset: 2px;
+}
+
 th {
     background-color: var(--border-color);
     color: var(--bg-ivory);
@@ -578,6 +598,66 @@ tr:last-child td {
 
 .car-modal-content {
     max-width: 650px;
+}
+
+.maintenance-history-modal-content {
+    max-width: 600px;
+}
+
+.maintenance-history-modal-content .table-container {
+    margin-bottom: 20px;
+}
+
+.maintenance-management-content {
+    max-width: 760px;
+}
+
+.maintenance-management-content > .table-container {
+    margin-bottom: 20px;
+}
+
+.maintenance-management-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.maintenance-management-heading h3,
+.recommendation-form-title {
+    font-size: 22px;
+}
+
+.recommendation-edit-button {
+    min-width: 34px;
+    padding: 2px 6px;
+    line-height: 1;
+}
+
+.recommendation-edit-button svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.recommendation-form-title {
+    margin-bottom: 12px;
+}
+
+.recommendation-interval-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.recommendation-interval-fields .form-group {
+    margin-bottom: 0;
 }
 
 .btn-secondary {

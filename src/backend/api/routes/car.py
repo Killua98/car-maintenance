@@ -29,6 +29,21 @@ def _validate_car_record(car_record: ModelCar) -> ModelCar:
     return car_record
 
 
+def _validate_recommendation_interval(
+    recommendation: ModelRecommendedMaintenanceBase,
+) -> None:
+    if not recommendation.category.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Il nome della manutenzione è obbligatorio.",
+        )
+    if recommendation.target_mileage is None and recommendation.target_months is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Specifica un intervallo in chilometri o in mesi.",
+        )
+
+
 @router.get("/")
 def get_cars(session: SessionDep, current_user: CurrentUser):
     cars = session.exec(
@@ -108,6 +123,100 @@ def get_car_maintenance_categories(
         }
         for recommendation in car.maintenance_recommendations
     ]
+
+
+@router.get("/{car_id}/recommendations")
+def get_car_recommendations(
+    car_id: int,
+    session: SessionDep,
+    current_user: CurrentUser,
+):
+    car = get_owned_car(session, car_id, current_user)
+    return [
+        {
+            "id": getattr(recommendation, "id", None),
+            "category": recommendation.category,
+            "target_mileage": recommendation.target_mileage,
+            "target_months": recommendation.target_months,
+            "description": recommendation.description,
+            "is_custom": recommendation.is_custom,
+        }
+        for recommendation in car.maintenance_recommendations
+    ]
+
+
+@router.post("/{car_id}/recommendations")
+def create_car_recommendation(
+    car_id: int,
+    recommendation_data: ModelRecommendedMaintenanceBase,
+    session: SessionDep,
+    current_user: CurrentUser,
+):
+    car = get_owned_car(session, car_id, current_user)
+    _validate_recommendation_interval(recommendation_data)
+    if any(
+        item.category == recommendation_data.category
+        for item in car.maintenance_recommendations
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Esiste già una manutenzione programmata con questa categoria.",
+        )
+
+    recommendation = ModelRecommendedMaintenance(
+        **recommendation_data.model_dump(exclude={"is_custom"}),
+        is_custom=True,
+        car_id=car_id,
+    )
+    session.add(recommendation)
+    session.commit()
+    return {"message": "Manutenzione programmata aggiunta con successo"}
+
+
+@router.put("/{car_id}/recommendations/{category}")
+def update_car_recommendation(
+    car_id: int,
+    category: str,
+    recommendation_data: ModelRecommendedMaintenanceBase,
+    session: SessionDep,
+    current_user: CurrentUser,
+):
+    car = get_owned_car(session, car_id, current_user)
+    _validate_recommendation_interval(recommendation_data)
+    if recommendation_data.category != category:
+        raise HTTPException(
+            status_code=422,
+            detail="La categoria nel percorso non corrisponde alla categoria inviata.",
+        )
+    if not any(item.category == category for item in car.maintenance_recommendations):
+        raise HTTPException(
+            status_code=404,
+            detail="Manutenzione programmata non trovata",
+        )
+
+    existing_recommendations = session.exec(
+        select(ModelRecommendedMaintenance).where(
+            ModelRecommendedMaintenance.car_id == car_id,
+            ModelRecommendedMaintenance.category == category,
+        )
+    ).all()
+    if not existing_recommendations:
+        session.add(
+            ModelRecommendedMaintenance(
+                **recommendation_data.model_dump(exclude={"is_custom"}),
+                is_custom=False,
+                car_id=car_id,
+            )
+        )
+    else:
+        for recommendation in existing_recommendations:
+            recommendation.description = recommendation_data.description
+            recommendation.target_mileage = recommendation_data.target_mileage
+            recommendation.target_months = recommendation_data.target_months
+            session.add(recommendation)
+
+    session.commit()
+    return {"message": "Manutenzione programmata aggiornata con successo"}
 
 
 @router.get("/{car_id}/maintenance-history")

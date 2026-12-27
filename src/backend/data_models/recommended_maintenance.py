@@ -9,8 +9,8 @@ if TYPE_CHECKING:
 
 class ModelRecommendedMaintenanceBase(SQLModel):
     category: str
-    target_mileage: float | None = None
-    target_months: int | None = None
+    target_mileage: float | None = Field(default=None, ge=0)
+    target_months: int | None = Field(default=None, ge=0)
     description: str | None = None
     is_custom: bool = False
 

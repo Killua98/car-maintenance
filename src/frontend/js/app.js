@@ -20,6 +20,8 @@ const currencyFormatter = new Intl.NumberFormat("it-IT", {
 let activeCarId = null;
 let currentMileage = 0;
 let currentUser = null;
+let maintenanceHistoryCache = null;
+let editingRecommendationCategory = null;
 
 function isActiveCar(carId) {
     return String(carId) === String(activeCarId);
@@ -57,9 +59,20 @@ function replaceTableRows(tableBody, rows) {
     syncListScrollLimit(tableBody);
 }
 
+function syncScrollHint(container) {
+    const isAtScrollEnd = container.scrollTop + container.clientHeight
+        >= container.scrollHeight - 1;
+    container.classList.toggle("at-scroll-end", isAtScrollEnd);
+}
+
 function syncListScrollLimit(tableBody) {
     const container = tableBody.closest(".scrollable-list");
     if (!container) return;
+
+    if (!container.dataset.scrollHintListener) {
+        container.addEventListener("scroll", () => syncScrollHint(container));
+        container.dataset.scrollHintListener = "true";
+    }
 
     container.style.maxHeight = "";
     const rows = Array.from(tableBody.rows).filter(
@@ -67,7 +80,10 @@ function syncListScrollLimit(tableBody) {
     );
     const hasMoreRows = rows.length > 5;
     container.classList.toggle("has-more", hasMoreRows);
-    if (!hasMoreRows) return;
+    if (!hasMoreRows) {
+        container.classList.remove("at-scroll-end");
+        return;
+    }
 
     requestAnimationFrame(() => {
         const visibleRows = Array.from(tableBody.rows).filter(
@@ -99,6 +115,7 @@ function syncListScrollLimit(tableBody) {
         const hintHeight = container.querySelector(".scroll-hint").getBoundingClientRect().height;
         const nextRowPeek = 12;
         container.style.maxHeight = `${Math.ceil(headerHeight + rowsHeight + borders + nextRowPeek + hintHeight)}px`;
+        syncScrollHint(container);
     });
 }
 
@@ -687,6 +704,10 @@ async function loadMaintenanceHistory(carId) {
     const tableBody = document.getElementById("history-table-body");
     if (!tableBody) return;
 
+    if (maintenanceHistoryCache?.carId === carId) {
+        maintenanceHistoryCache = null;
+    }
+
     try {
         const response = await apiFetch(API_ENDPOINTS.cars.maintenanceHistory(carId));
         if (!response.ok) {
@@ -695,6 +716,7 @@ async function loadMaintenanceHistory(carId) {
 
         const historyItems = await response.json();
         if (!isActiveCar(carId)) return;
+        maintenanceHistoryCache = { carId, items: historyItems };
 
         if (historyItems.length === 0) {
             renderEmptyState(
@@ -739,6 +761,57 @@ async function loadMaintenanceHistory(carId) {
     }
 }
 
+async function openScheduledMaintenanceHistory(category) {
+    const carId = activeCarId;
+    const modal = document.getElementById("maintenance-history-modal");
+    const title = document.getElementById("maintenance-history-title");
+    const tableBody = document.getElementById("maintenance-history-table-body");
+    const categoryName = category.replaceAll("_", " ");
+
+    title.textContent = `Interventi precedenti: ${categoryName}`;
+    modal.style.display = "flex";
+    renderEmptyState(tableBody, "Caricamento...", 2);
+
+    try {
+        let historyItems = maintenanceHistoryCache?.carId === carId
+            ? maintenanceHistoryCache.items
+            : null;
+
+        if (!historyItems) {
+            const response = await apiFetch(API_ENDPOINTS.cars.maintenanceHistory(carId));
+            if (!response.ok) throw new Error(await getApiErrorMessage(response));
+            historyItems = await response.json();
+            if (!isActiveCar(carId)) return;
+            maintenanceHistoryCache = { carId, items: historyItems };
+        }
+
+        const matchingItems = historyItems.filter((item) => item.category === category);
+        if (matchingItems.length === 0) {
+            renderEmptyState(tableBody, "Nessuna manutenzione precedente trovata.", 2);
+            return;
+        }
+
+        const rows = matchingItems.map((item) => {
+            const row = document.createElement("tr");
+            row.append(
+                createTableCell("Data manutenzione", item.date),
+                createTableCell(
+                    "Chilometraggio",
+                    `${numberFormatter.format(item.mileage)} km`,
+                ),
+            );
+            return row;
+        });
+        replaceTableRows(tableBody, rows);
+    } catch (error) {
+        console.error("Errore nel recupero delle manutenzioni precedenti:", error);
+        if (isActiveCar(carId)) {
+            showAppError(error.message);
+            renderEmptyState(tableBody, "Errore di caricamento dello storico.", 2);
+        }
+    }
+}
+
 function renderTables(data) {
     const tableBody = document.getElementById("incoming-table-body");
     const statusBadge = document.getElementById("global-status-badge");
@@ -753,6 +826,17 @@ function renderTables(data) {
     } else {
         const rows = items.map((item) => {
             const row = document.createElement("tr");
+            const maintenanceButton = document.createElement("button");
+            maintenanceButton.type = "button";
+            maintenanceButton.className = "maintenance-history-trigger";
+            maintenanceButton.textContent = item.category.replaceAll("_", " ");
+            maintenanceButton.setAttribute(
+                "aria-label",
+                `Mostra gli interventi precedenti per ${maintenanceButton.textContent}`,
+            );
+            maintenanceButton.addEventListener("click", () => {
+                openScheduledMaintenanceHistory(item.category);
+            });
             const statusTag = document.createElement("span");
             statusTag.classList.add(
                 "tag",
@@ -764,7 +848,7 @@ function renderTables(data) {
             );
             statusTag.textContent = statusLabels[item.status];
             row.append(
-                createTableCell("Manutenzione", item.category.replaceAll("_", " ")),
+                createTableCell("Manutenzione", maintenanceButton),
                 createTableCell("Scadenza", formatRemainingTime(item)),
                 createTableCell("Note", item.description ?? "—"),
                 createTableCell("Stato", statusTag),
@@ -1016,6 +1100,49 @@ function closeModal() {
     clearMaintenanceFormError();
 }
 
+function closeScheduledMaintenanceHistory() {
+    document.getElementById("maintenance-history-modal").style.display = "none";
+}
+
+async function openMaintenanceManagement() {
+    resetRecommendationForm();
+    document.getElementById("maintenance-management-modal").style.display = "flex";
+    await loadMaintenanceRecommendations(activeCarId);
+}
+
+function closeMaintenanceManagement() {
+    document.getElementById("maintenance-management-modal").style.display = "none";
+}
+
+function resetRecommendationForm() {
+    editingRecommendationCategory = null;
+    document.getElementById("recommendation-form").reset();
+    document.getElementById("recommendation-category").readOnly = false;
+    document.getElementById("recommendation-form-title").textContent =
+        "Nuova manutenzione programmata";
+    document.getElementById("recommendation-save-button").textContent = "SALVA";
+    document.getElementById("recommendation-form-error").hidden = true;
+}
+
+function editRecommendation(recommendation) {
+    editingRecommendationCategory = recommendation.category;
+    document.getElementById("recommendation-form").reset();
+    document.getElementById("recommendation-category").value =
+        recommendation.category.replaceAll("_", " ");
+    document.getElementById("recommendation-category").readOnly = true;
+    document.getElementById("recommendation-description").value =
+        recommendation.description ?? "";
+    document.getElementById("recommendation-target-mileage").value =
+        recommendation.target_mileage ?? "";
+    document.getElementById("recommendation-target-months").value =
+        recommendation.target_months ?? "";
+    document.getElementById("recommendation-form-title").textContent =
+        "Modifica manutenzione programmata";
+    document.getElementById("recommendation-save-button").textContent = "AGGIORNA";
+    document.getElementById("recommendation-form-error").hidden = true;
+    document.getElementById("recommendation-category").focus();
+}
+
 function openMileageModal() {
     const now = new Date();
     const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
@@ -1076,6 +1203,93 @@ async function loadMaintenanceCategories(carId) {
             showAppError(error.message);
             selectElement.replaceChildren(
                 new Option("-- Errore nel caricamento delle categorie --", ""),
+            );
+        }
+    }
+}
+
+async function loadMaintenanceRecommendations(carId) {
+    const tableBody = document.getElementById(
+        "recommendation-management-table-body",
+    );
+    if (!carId) {
+        renderEmptyState(tableBody, "Seleziona un veicolo.", 4);
+        return;
+    }
+
+    try {
+        const response = await apiFetch(
+            API_ENDPOINTS.cars.recommendations(carId),
+        );
+        if (!response.ok) throw new Error(await getApiErrorMessage(response));
+
+        const recommendations = await response.json();
+        if (!isActiveCar(carId)) return;
+        if (recommendations.length === 0) {
+            renderEmptyState(
+                tableBody,
+                "Nessuna manutenzione programmata.",
+                4,
+            );
+            return;
+        }
+
+        const rows = recommendations.map((recommendation) => {
+            const row = document.createElement("tr");
+            const intervals = [];
+            if (recommendation.target_mileage !== null) {
+                intervals.push(
+                    `${numberFormatter.format(recommendation.target_mileage)} km`,
+                );
+            }
+            if (recommendation.target_months !== null) {
+                intervals.push(`${recommendation.target_months} mesi`);
+            }
+
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.className =
+                "btn btn-secondary btn-small recommendation-edit-button";
+            editButton.title =
+                `Modifica ${recommendation.category.replaceAll("_", " ")}`;
+            editButton.setAttribute(
+                "aria-label",
+                `Modifica manutenzione ${recommendation.category.replaceAll("_", " ")}`,
+            );
+            const pencilIcon = document.createElementNS(
+                "http://www.w3.org/2000/svg",
+                "svg",
+            );
+            pencilIcon.setAttribute("viewBox", "0 0 20 20");
+            pencilIcon.setAttribute("aria-hidden", "true");
+            pencilIcon.setAttribute("focusable", "false");
+            pencilIcon.innerHTML =
+                '<path d="m13.5 3.5 3 3L6 17l-3 .5.5-3L13.5 3.5Z"/><path d="m11.5 5.5 3 3"/>';
+            editButton.appendChild(pencilIcon);
+            editButton.addEventListener("click", () => {
+                editRecommendation(recommendation);
+            });
+
+            row.append(
+                createTableCell(
+                    "Manutenzione",
+                    recommendation.category.replaceAll("_", " "),
+                ),
+                createTableCell("Intervallo", intervals.join(" / ") || "—"),
+                createTableCell("Note", recommendation.description ?? "—"),
+                createTableCell("Azione", editButton),
+            );
+            return row;
+        });
+        replaceTableRows(tableBody, rows);
+    } catch (error) {
+        console.error("Errore nel caricamento delle manutenzioni programmate:", error);
+        if (isActiveCar(carId)) {
+            showAppError(error.message);
+            renderEmptyState(
+                tableBody,
+                "Errore di caricamento delle manutenzioni.",
+                4,
             );
         }
     }
@@ -1144,6 +1358,87 @@ if (maintenanceForm) {
         } catch (error) {
             console.error("Errore di rete:", error);
             showMaintenanceFormError(error.message);
+        }
+    });
+}
+
+const recommendationForm = document.getElementById("recommendation-form");
+if (recommendationForm) {
+    recommendationForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const errorElement = document.getElementById("recommendation-form-error");
+        const saveButton = document.getElementById("recommendation-save-button");
+        errorElement.hidden = true;
+
+        const carId = activeCarId;
+        if (!carId) {
+            errorElement.textContent = "Seleziona un veicolo prima di salvare.";
+            errorElement.hidden = false;
+            return;
+        }
+
+        const categoryInput = document.getElementById("recommendation-category");
+        const targetMileageInput = document.getElementById(
+            "recommendation-target-mileage",
+        );
+        const targetMonthsInput = document.getElementById(
+            "recommendation-target-months",
+        );
+        const targetMileage = targetMileageInput.value;
+        const targetMonths = targetMonthsInput.value;
+
+        if (!targetMileage && !targetMonths) {
+            errorElement.textContent =
+                "Inserisci almeno un intervallo in chilometri o in mesi.";
+            errorElement.hidden = false;
+            return;
+        }
+
+        const category = editingRecommendationCategory
+            ?? categoryInput.value.trim()
+                .toLowerCase()
+                .replaceAll(/\s+/g, "_")
+                .replaceAll(/[^\p{L}\p{N}_-]/gu, "");
+        const payload = {
+            category,
+            description: document.getElementById("recommendation-description")
+                .value.trim() || null,
+            target_mileage: targetMileage ? Number(targetMileage) : null,
+            target_months: targetMonths ? Number(targetMonths) : null,
+        };
+        const isEditing = editingRecommendationCategory !== null;
+
+        saveButton.disabled = true;
+        try {
+            const response = await apiFetch(
+                isEditing
+                    ? API_ENDPOINTS.cars.recommendation(
+                        carId,
+                        editingRecommendationCategory,
+                    )
+                    : API_ENDPOINTS.cars.recommendations(carId),
+                {
+                    method: isEditing ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                },
+            );
+            if (!response.ok) {
+                throw new Error(await getApiErrorMessage(response));
+            }
+
+            resetRecommendationForm();
+            await Promise.all([
+                loadDashboardData(carId),
+                loadMaintenanceCategories(carId),
+                loadMaintenanceRecommendations(carId),
+            ]);
+        } catch (error) {
+            console.error("Errore nel salvataggio della manutenzione programmata:", error);
+            errorElement.textContent = error.message;
+            errorElement.hidden = false;
+        } finally {
+            saveButton.disabled = false;
         }
     });
 }

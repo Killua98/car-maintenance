@@ -32,4 +32,5 @@ dev = [
     "coverage>=7.16.2",
     "ipykernel>=7.4.0",
     "numbers-parser>=4.20.0",
+    "pre-commit>=4.7.0",
 ]

@@ -102,10 +102,14 @@ class ModelCar(ModelCarCreate, table=True):
 
     @property
     def maintenance_recommendations(self) -> list[ModelRecommendedMaintenanceBase]:
-        """Unisce le raccomandazioni standard e quelle personalizzate dell'auto."""
+        """Unisce le raccomandazioni standard e quelle specifiche dell'auto."""
         brand_schedules = STANDARD_SCHEDULES.get(self.producer, {})
         model_schedules = brand_schedules.get(self.model, [])
-        return model_schedules + self.custom_maintenance_recommendations
+        recommendations = {item.category: item for item in model_schedules}
+        recommendations.update(
+            {item.category: item for item in self.custom_maintenance_recommendations}
+        )
+        return list(recommendations.values())
 
     def most_recent_maintenance_by_category(
         self, category: str

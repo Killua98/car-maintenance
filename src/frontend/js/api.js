@@ -31,6 +31,10 @@ const API_ENDPOINTS = Object.freeze({
             `${API_BASE_URL}/cars/${encodeURIComponent(carId)}/maintenance-history`,
         maintenanceCategories: (carId) =>
             `${API_BASE_URL}/cars/${encodeURIComponent(carId)}/maintenance-categories`,
+        recommendations: (carId) =>
+            `${API_BASE_URL}/cars/${encodeURIComponent(carId)}/recommendations`,
+        recommendation: (carId, category) =>
+            `${API_BASE_URL}/cars/${encodeURIComponent(carId)}/recommendations/${encodeURIComponent(category)}`,
         maintenance: (carId) =>
             `${API_BASE_URL}/cars/${encodeURIComponent(carId)}/maintenance`,
         mileageHistory: (carId) =>

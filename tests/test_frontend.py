@@ -41,6 +41,22 @@ class FrontendTests(unittest.TestCase):
         self.assertIn('onclick="openMileageModal()"', html)
         self.assertIn('id="mileage-view-toggle"', html)
 
+    def test_scheduled_maintenance_history_dialog_is_available(self) -> None:
+        html = read_root()
+
+        self.assertIn('id="maintenance-history-modal"', html)
+        self.assertIn('id="maintenance-history-table-body"', html)
+        self.assertIn('<th scope="col">Data manutenzione</th>', html)
+        self.assertIn('<th scope="col">Chilometraggio</th>', html)
+
+    def test_vehicle_has_maintenance_management_dialog(self) -> None:
+        html = read_root()
+
+        self.assertIn('onclick="openMaintenanceManagement()"', html)
+        self.assertIn('id="maintenance-management-modal"', html)
+        self.assertIn('id="recommendation-form"', html)
+        self.assertIn('id="recommendation-management-table-body"', html)
+
     def test_api_registry_is_loaded_before_application(self) -> None:
         html = read_root()
 
@@ -71,6 +87,15 @@ class FrontendTests(unittest.TestCase):
             f"{API_URLS['cars']}/",
             f"{API_URLS['maintenance']}/{{maintenance_id}}",
             f"{API_URLS['mileage']}/{{mileage_id}}",
+            f"{API_URLS['cars']}/{{car_id}}/recommendations",
+            f"{API_URLS['cars']}/{{car_id}}/recommendations/{{category}}",
         }
 
         self.assertTrue(expected_paths.issubset(paths))
+        recommendations_path = f"{API_URLS['cars']}/{{car_id}}/recommendations"
+        self.assertIn("get", paths[recommendations_path])
+        self.assertIn("post", paths[recommendations_path])
+        self.assertIn(
+            "put",
+            paths[f"{API_URLS['cars']}/{{car_id}}/recommendations/{{category}}"],
+        )

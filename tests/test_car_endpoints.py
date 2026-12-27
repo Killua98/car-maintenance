@@ -5,11 +5,14 @@ from sqlmodel import Session, select
 
 from backend.api.routes.car import (
     create_car,
+    create_car_recommendation,
     create_recommendations_batch,
     delete_car,
     get_car_details,
     get_car_maintenance_categories,
+    get_car_recommendations,
     get_cars,
+    update_car_recommendation,
 )
 from backend.data_models.car import ModelCar, ModelCarCreate
 from backend.data_models.mileage import ModelMileage
@@ -159,6 +162,108 @@ class CarEndpointTests(BackendTestCase):
             create_recommendations_batch(999, [], session, self.owner)
 
         self.assertEqual(raised.exception.status_code, 404)
+
+    def test_create_and_list_car_recommendations(self) -> None:
+        car_id = self.create_test_car(vin="CAR-RECOMMENDATION-VIN")
+        recommendation = ModelRecommendedMaintenanceBase(
+            category="controllo_freni",
+            description="Controllo periodico",
+            target_months=12,
+        )
+
+        with Session(self.engine) as session:
+            result = create_car_recommendation(
+                car_id, recommendation, session, self.owner
+            )
+
+        with Session(self.engine) as session:
+            listed = get_car_recommendations(car_id, session, self.owner)
+
+        self.assertEqual(
+            result["message"],
+            "Manutenzione programmata aggiunta con successo",
+        )
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["category"], "controllo_freni")
+        self.assertEqual(listed[0]["target_months"], 12)
+        self.assertTrue(listed[0]["is_custom"])
+
+        with (
+            Session(self.engine) as session,
+            self.assertRaises(HTTPException) as raised,
+        ):
+            create_car_recommendation(car_id, recommendation, session, self.owner)
+
+        self.assertEqual(raised.exception.status_code, 409)
+
+        updated = ModelRecommendedMaintenanceBase(
+            category="controllo_freni",
+            description="Intervallo aggiornato",
+            target_mileage=20_000,
+        )
+        with Session(self.engine) as session:
+            update_car_recommendation(
+                car_id, "controllo_freni", updated, session, self.owner
+            )
+        with Session(self.engine) as session:
+            updated_items = get_car_recommendations(car_id, session, self.owner)
+
+        self.assertEqual(updated_items[0]["description"], "Intervallo aggiornato")
+        self.assertEqual(updated_items[0]["target_mileage"], 20_000)
+        self.assertTrue(updated_items[0]["is_custom"])
+
+    def test_create_recommendation_requires_an_interval(self) -> None:
+        car_id = self.create_test_car(vin="NO-INTERVAL-CAR-RECOMMENDATION-VIN")
+        recommendation = ModelRecommendedMaintenanceBase(category="controllo_freni")
+
+        with (
+            Session(self.engine) as session,
+            self.assertRaises(HTTPException) as raised,
+        ):
+            create_car_recommendation(car_id, recommendation, session, self.owner)
+
+        self.assertEqual(raised.exception.status_code, 422)
+
+    def test_update_standard_recommendation_creates_car_specific_override(
+        self,
+    ) -> None:
+        car_id = self.create_test_car(
+            producer="Fiat",
+            model="500",
+            vin="STANDARD-RECOMMENDATION-OVERRIDE-VIN",
+        )
+        other_car_id = self.create_test_car(
+            producer="Fiat",
+            model="500",
+            vin="OTHER-STANDARD-RECOMMENDATION-VIN",
+            plate_nr="TEST456",
+        )
+        category = "sostituzione_olio_motore_e_filtro_olio"
+        recommendation = ModelRecommendedMaintenanceBase(
+            category=category,
+            description="Intervallo specifico",
+            target_mileage=20_000,
+            target_months=18,
+        )
+
+        with Session(self.engine) as session:
+            update_car_recommendation(
+                car_id, category, recommendation, session, self.owner
+            )
+
+        with Session(self.engine) as session:
+            updated_items = get_car_recommendations(car_id, session, self.owner)
+        matching = [item for item in updated_items if item["category"] == category]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0]["target_mileage"], 20_000)
+        self.assertEqual(matching[0]["target_months"], 18)
+        self.assertFalse(matching[0]["is_custom"])
+
+        with Session(self.engine) as session:
+            other_items = get_car_recommendations(other_car_id, session, self.owner)
+        unchanged = next(item for item in other_items if item["category"] == category)
+        self.assertEqual(unchanged["target_mileage"], 15_000)
+        self.assertEqual(unchanged["target_months"], 12)
 
     def test_delete_car_removes_related_recommendations_and_mileage(self) -> None:
         car_id = self.create_test_car(vin="DELETE-VIN")
